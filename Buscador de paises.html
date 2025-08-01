@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Buscador de países – RestCountries</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;margin:0;padding:2rem;background:#f4f7fb;color:#333}
+    h1{text-align:center;color:#004c99}
+    form{display:flex;justify-content:center;gap:.5rem;margin-bottom:2rem}
+    input[type=text]{padding:.5rem;font-size:1rem;min-width:220px}
+    button{padding:.5rem 1rem;font-size:1rem;background:#004c99;color:#fff;border:none;cursor:pointer}
+    button:hover{background:#0066cc}
+    #result{background:#fff;padding:1.5rem;border-radius:8px;max-width:600px;margin:auto;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+    #result img{max-width:100px;display:block;margin-bottom:1rem;border:1px solid #ddd}
+    .error{color:#b60000}
+    table{width:100%;border-collapse:collapse;margin-top:1rem}
+    th,td{padding:.4rem .6rem;border-bottom:1px solid #e0e0e0;text-align:left}
+    th{color:#555}
+  </style>
+</head>
+<body>
+
+  <h1>Buscador de países</h1>
+
+  <form id="searchForm">
+    <input id="countryInput" type="text" placeholder="Ej: Japón" required/>
+    <button type="submit">Buscar</button>
+  </form>
+
+  <div id="result"></div>
+
+  <script>
+    /* ---------- CONFIG ---------- */
+    const REST_URL = 'https://restcountries.com/v3.1/name/';
+    const FX_URL   = 'https://api.fxratesapi.com/latest';
+
+   /* ---------- DICCIONARIO COMPLETO ESPAÑOL → INGLÉS (con claves normalizadas) ---------- */
+const rawDict = {
+  "españa":"spain",
+  "japón":"japan",
+  "méxico":"mexico",
+  "alemania":"germany",
+  "francia":"france",
+  "italia":"italy",
+  "brasil":"brazil",
+  "argentina":"argentina",
+  "chile":"chile",
+  "perú":"peru",
+  "venezuela":"venezuela",
+  "colombia":"colombia",
+  "ecuador":"ecuador",
+  "uruguay":"uruguay",
+  "paraguay":"paraguay",
+  "bolivia":"bolivia",
+  "canadá":"canada",
+  "australia":"australia",
+  "china":"china",
+  "india":"india",
+  "rusia":"russia",
+  "portugal":"portugal",
+  "suecia":"sweden",
+  "noruega":"norway",
+  "dinamarca":"denmark",
+  "finlandia":"finland",
+  "polonia":"poland",
+  "ucrania":"ukraine",
+  "egipto":"egypt",
+  "marruecos":"morocco",
+  "sudáfrica":"south africa",
+  "estados unidos":"united states",
+  "reino unido":"united kingdom",
+  "países bajos":"netherlands",
+  "grecia":"greece",
+  "irlanda":"ireland",
+  "islandia":"iceland",
+  "suiza":"switzerland",
+  "bélgica":"belgium",
+  "austria":"austria",
+  "hungría":"hungary",
+  "chequia":"czechia",
+  "eslovaquia":"slovakia",
+  "eslovenia":"slovenia",
+  "croacia":"croatia",
+  "serbia":"serbia",
+  "bulgaria":"bulgaria",
+  "rumanía":"romania",
+  "letonia":"latvia",
+  "lituania":"lithuania",
+  "estonia":"estonia",
+ 
+};
+
+const dict = {};
+for (const key in rawDict) {
+  const normalizedKey = key.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  dict[normalizedKey] = rawDict[key];
+}
+
+    /* ---------- HELPERS ---------- */
+    const $ = sel => document.querySelector(sel);
+
+    /* ---------- NORMALIZAR CADENA (sin tildes, minúsculas) ---------- */
+    function normalize(str){
+      return str
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    }
+
+    /* ---------- TRADUCTOR AUTOMÁTICO ---------- */
+    function translate(countryName){
+      const key = normalize(countryName);
+      return dict[key] || countryName; // si no está en el diccionario, devuelve lo mismo
+    }
+
+    /* ---------- MAIN ---------- */
+    $('#searchForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const original = $('#countryInput').value.trim();
+      if(!original) return;
+
+      const nameInEnglish = translate(original);
+      $('#result').innerHTML = 'Buscando…';
+
+      try{
+        // Petición a RestCountries
+        const res  = await fetch(`${REST_URL}${encodeURIComponent(nameInEnglish)}?fullText=true`);
+        if(!res.ok) throw new Error('País no encontrado');
+        const [country] = await res.json();
+
+        // Tipo de cambio a EUR
+        let fxText = '';
+        const currencyCode = Object.keys(country.currencies)[0];
+        if(currencyCode && currencyCode !== 'EUR'){
+          const fxRes = await fetch(FX_URL);
+          const fx    = await fxRes.json();
+          const rate  = fx.rates[currencyCode];
+          if(rate){
+            fxText = `1 EUR = ${(1/rate).toFixed(4)} ${currencyCode}`;
+          }
+        }
+
+        // Renderizar
+        $('#result').innerHTML = `
+          <h2>${country.name.official}</h2>
+          <img src="${country.flags.png}" alt="Bandera de ${country.name.common}">
+
+          <table>
+            <tr><th>Capital</th><td>${country.capital?.[0] || '—'}</td></tr>
+            <tr><th>Población</th><td>${country.population.toLocaleString()}</td></tr>
+            <tr>
+              <th>Idiomas</th>
+              <td>${Object.values(country.languages).join(', ')}</td>
+            </tr>
+            <tr>
+              <th>Moneda</th>
+              <td>
+                ${Object.values(country.currencies).map(c =>
+                  `${c.name} (${c.symbol})`
+                ).join(', ')}
+                ${fxText ? `<br><small>${fxText}</small>` : ''}
+              </td>
+            </tr>
+          </table>
+        `;
+
+      }catch(err){
+        $('#result').innerHTML = `<p class="error">${err.message}</p>`;
+      }
+    });
+  </script>
+</body>
+</html>
